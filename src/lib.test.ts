@@ -1,0 +1,44 @@
+import { createHash } from 'node:crypto'
+import { describe, expect, it } from 'vitest'
+import { csvCell, hashRegistro, isPasswordLink, workedMinutes } from './lib'
+import type { Registro, Tipo } from './types'
+
+function record(id: string, type: Tipo, date: string, status: Registro['status'] = 'VALIDO'): Registro {
+  return {
+    id, nsr: 1, usuario_id: 'user', tipo_batida: type, data_hora_dispositivo: date,
+    data_hora_servidor: date, fuso_horario: 'UTC', latitude: null, longitude: null,
+    precisao_gps_metros: null, endereco_aproximado: null, foto_selfie_url: null, ip_publico: null,
+    user_agent: '', origem_conexao: 'ONLINE', hash_integridade: '', status, observacao: null
+  }
+}
+
+describe('integridade e relatórios', () => {
+  it('calcula o hash canônico equivalente ao formato SQL', async () => {
+    const r = record('0f97b933-486a-4208-a526-05d475fc307e', 'ENTRADA', '2026-01-01T10:00:00.123Z')
+    r.usuario_id = '5f97b933-486a-4208-a526-05d475fc307e'
+    const expected = createHash('sha256').update(`${r.id}|${r.usuario_id}|ENTRADA|1767261600123|UTC`).digest('hex')
+    expect(await hashRegistro(r)).toBe(expected)
+    expect(await hashRegistro({ ...r, tipo_batida: 'SAIDA' })).not.toBe(expected)
+  })
+  it('soma apenas pares completos do mesmo dia e ignora originais alterados', () => {
+    const data = [
+      record('1', 'ENTRADA', '2026-01-01T09:00:00'),
+      record('2', 'SAIDA_ALMOCO', '2026-01-01T12:00:00'),
+      record('3', 'VOLTA_ALMOCO', '2026-01-01T13:00:00'),
+      record('4', 'SAIDA', '2026-01-01T17:00:00'),
+      record('5', 'ENTRADA', '2026-01-02T09:00:00'),
+      record('6', 'SAIDA', '2026-01-03T17:00:00'),
+      record('7', 'SAIDA', '2026-01-02T17:00:00', 'ALTERADO')
+    ]
+    expect(workedMinutes(data)).toBe(420)
+  })
+  it('escapa fórmulas e aspas no CSV', () => {
+    expect(csvCell('=2+2')).toBe(`"'=2+2"`)
+    expect(csvCell('A "B"')).toBe('"A ""B"""')
+  })
+  it('identifica links de convite e recuperação sem confundir outros logins', () => {
+    expect(isPasswordLink('#access_token=example&type=invite')).toBe(true)
+    expect(isPasswordLink('#access_token=example&type=recovery')).toBe(true)
+    expect(isPasswordLink('#access_token=example&type=signup')).toBe(false)
+  })
+})

@@ -1,0 +1,78 @@
+import { createClient } from '@supabase/supabase-js'
+import type { Registro, Tipo } from './types'
+
+const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
+const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
+export const isPasswordLink = (hash: string) => /(?:^|[&#])type=(?:recovery|invite)(?:&|$)/.test(hash)
+export const initialPasswordLink = typeof window !== 'undefined' && isPasswordLink(window.location.hash)
+export const configured = Boolean(url && key && !url.includes('SEU-PROJETO') && !key.includes('SUA_CHAVE'))
+export const supabase = createClient(configured ? url! : 'https://example.supabase.co', configured ? key! : 'configuration-missing')
+
+export async function collectPages<T>(load: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
+  const all: T[] = []
+  for (let from = 0; ; from += 1000) {
+    const result = await load(from, from + 999)
+    if (result.error) throw new Error(result.error.message)
+    const page = result.data ?? []
+    all.push(...page)
+    if (page.length < 1000) return all
+  }
+}
+
+export async function hashRegistro(record: Pick<Registro, 'id' | 'usuario_id' | 'tipo_batida' | 'data_hora_dispositivo' | 'fuso_horario'>) {
+  const canonical = [record.id, record.usuario_id, record.tipo_batida, new Date(record.data_hora_dispositivo).getTime(), record.fuso_horario].join('|')
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonical))
+  return Array.from(new Uint8Array(bytes), x => x.toString(16).padStart(2, '0')).join('')
+}
+export const formatDate = (date: string) => new Date(date).toLocaleString('pt-BR')
+export const monthBounds = (month: string) => {
+  const [year, value] = month.split('-').map(Number)
+  return [new Date(year, value - 1, 1).toISOString(), new Date(year, value, 1).toISOString()]
+}
+export const currentMonth = () => {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+}
+export const localInputValue = (date = new Date()) => {
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000)
+  return local.toISOString().slice(0, 16)
+}
+export function workedMinutes(records: Registro[]) {
+  let total = 0
+  const days = new Map<string, Registro[]>()
+  for (const r of records.filter(r => r.status === 'VALIDO')) {
+    const key = new Date(r.data_hora_dispositivo).toLocaleDateString('sv-SE')
+    days.set(key, [...(days.get(key) || []), r])
+  }
+  for (const day of days.values()) {
+    let start: number | null = null
+    for (const r of day.sort((a, b) => Date.parse(a.data_hora_dispositivo) - Date.parse(b.data_hora_dispositivo))) {
+      const time = Date.parse(r.data_hora_dispositivo)
+      if (r.tipo_batida === 'ENTRADA' || r.tipo_batida === 'VOLTA_ALMOCO') start = time
+      else if (start !== null) { total += Math.max(0, time - start); start = null }
+    }
+  }
+  return Math.floor(total / 60000)
+}
+export function dailyStatus(records: Pick<Registro, 'status' | 'data_hora_dispositivo' | 'tipo_batida'>[]) {
+  const today = new Date().toLocaleDateString('sv-SE')
+  const last = records.filter(r => r.status === 'VALIDO' && new Date(r.data_hora_dispositivo).toLocaleDateString('sv-SE') === today)
+    .sort((a, b) => Date.parse(b.data_hora_dispositivo) - Date.parse(a.data_hora_dispositivo))[0]
+  if (!last) return 'Ausente'
+  const statuses: Record<Tipo, string> = { ENTRADA: 'Trabalhando', SAIDA_ALMOCO: 'Em almoço', VOLTA_ALMOCO: 'Trabalhando', SAIDA: 'Encerrado' }
+  return statuses[last.tipo_batida]
+}
+export function errorMessage(error: unknown) {
+  return error instanceof Error ? error.message : typeof error === 'object' && error && 'message' in error ? String(error.message) : 'Ocorreu um erro inesperado.'
+}
+export function csvCell(value: unknown) {
+  const text = String(value ?? '')
+  const safe = /^[\s]*[=+\-@\t\r]/.test(text) ? `'${text}` : text
+  return `"${safe.replace(/"/g, '""')}"`
+}
+export function download(name: string, content: string, type: string) {
+  const url = URL.createObjectURL(new Blob([content], { type }))
+  const link = document.createElement('a')
+  link.href = url; link.download = name; link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
