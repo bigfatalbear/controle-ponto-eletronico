@@ -8,6 +8,7 @@ import { cachedProfile, saveProfile } from './offline'
 import type { Perfil, SessionProfile } from './types'
 import Employee from './Employee'
 import Admin from './Admin'
+import InstallApp from './InstallApp'
 import './index.css'
 
 function Login() {
@@ -143,4 +144,4 @@ function App() {
   return session ? <Shell key={session.user.id} session={session}/> : <Login/>
 }
 
-createRoot(document.getElementById('root')!).render(<React.StrictMode><BrowserRouter basename={import.meta.env.BASE_URL}><App/></BrowserRouter></React.StrictMode>)
+createRoot(document.getElementById('root')!).render(<React.StrictMode><BrowserRouter basename={import.meta.env.BASE_URL}><InstallApp/><App/></BrowserRouter></React.StrictMode>)

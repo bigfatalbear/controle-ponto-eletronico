@@ -31,7 +31,7 @@ PWA React/Vite para funcionários e administradores, com Supabase Auth, PostgreS
    npm run dev
    ```
 
-   Para validar e gerar a versão de produção, use `npm test` e `npm run build`; `npm run preview` serve o build localmente. Configure o host para encaminhar rotas desconhecidas a `index.html`. Instale o aplicativo pelo navegador depois do primeiro acesso online.
+   Para validar e gerar a versão de produção, use `npm test` e `npm run build`; `npm run preview` serve o build localmente. Configure o host para encaminhar rotas desconhecidas a `index.html`. No primeiro acesso online, use **Instale o app** no topo da tela. No iPhone/iPad, use Compartilhar → Adicionar à Tela de Início no Safari; no Android, use Instalar app ou Adicionar à tela inicial no menu do Chrome. O app instalado abre em janela própria, sem precisar de loja de aplicativos.
 
 O administrador pode criar funcionários na interface com e-mail, CPF e senha temporária; transmita a senha por canal seguro. O cadastro confirma o e-mail automaticamente e não envia uma mensagem de redefinição: configure um processo de troca de senha antes do uso real. Cargo, departamento, jornada e situação podem ser editados na interface. Não há seed de usuários ou senhas reais.
 
