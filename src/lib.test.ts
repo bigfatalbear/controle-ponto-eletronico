@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { csvCell, hashRegistro, isPasswordLink, workedMinutes } from './lib'
+import { csvCell, dailyHours, formatMinutes, hashRegistro, isPasswordLink, workedMinutes } from './lib'
 import type { Registro, Tipo } from './types'
 
 function record(id: string, type: Tipo, date: string, status: Registro['status'] = 'VALIDO'): Registro {
@@ -31,6 +31,23 @@ describe('integridade e relatórios', () => {
       record('7', 'SAIDA', '2026-01-02T17:00:00', 'ALTERADO')
     ]
     expect(workedMinutes(data)).toBe(420)
+  })
+  it('detalha as batidas e as horas de cada dia em ordem cronológica', () => {
+    const data = [
+      record('1', 'SAIDA', '2026-01-02T17:00:00'),
+      record('2', 'ENTRADA', '2026-01-01T09:00:00'),
+      record('3', 'SAIDA_ALMOCO', '2026-01-01T12:00:00'),
+      record('4', 'VOLTA_ALMOCO', '2026-01-01T13:00:00'),
+      record('5', 'SAIDA', '2026-01-01T18:00:00'),
+      record('6', 'ENTRADA', '2026-01-02T09:00:00', 'ALTERADO')
+    ]
+    const days = dailyHours(data)
+    expect(days.map(d => d.key)).toEqual(['2026-01-01', '2026-01-02'])
+    expect(days[0].batidas.map(b => b.id)).toEqual(['2', '3', '4', '5'])
+    expect(days[0].minutos).toBe(480)
+    expect(days[1].batidas.map(b => b.id)).toEqual(['1'])
+    expect(days[1].minutos).toBe(0)
+    expect(formatMinutes(days[0].minutos)).toBe('8h 0min')
   })
   it('escapa fórmulas e aspas no CSV', () => {
     expect(csvCell('=2+2')).toBe(`"'=2+2"`)

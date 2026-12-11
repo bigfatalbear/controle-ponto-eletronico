@@ -37,22 +37,32 @@ export const localInputValue = (date = new Date()) => {
   const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000)
   return local.toISOString().slice(0, 16)
 }
-export function workedMinutes(records: Registro[]) {
-  let total = 0
+export const formatMinutes = (minutes: number) => `${Math.floor(minutes / 60)}h ${minutes % 60}min`
+export interface DailyHours {
+  key: string
+  batidas: { id: string; tipo: Tipo; dataHora: string }[]
+  minutos: number
+}
+export function dailyHours(records: Registro[]): DailyHours[] {
   const days = new Map<string, Registro[]>()
   for (const r of records.filter(r => r.status === 'VALIDO')) {
     const key = new Date(r.data_hora_dispositivo).toLocaleDateString('sv-SE')
     days.set(key, [...(days.get(key) || []), r])
   }
-  for (const day of days.values()) {
+  return [...days.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([key, list]) => {
+    const sorted = [...list].sort((a, b) => Date.parse(a.data_hora_dispositivo) - Date.parse(b.data_hora_dispositivo))
+    let total = 0
     let start: number | null = null
-    for (const r of day.sort((a, b) => Date.parse(a.data_hora_dispositivo) - Date.parse(b.data_hora_dispositivo))) {
+    for (const r of sorted) {
       const time = Date.parse(r.data_hora_dispositivo)
       if (r.tipo_batida === 'ENTRADA' || r.tipo_batida === 'VOLTA_ALMOCO') start = time
       else if (start !== null) { total += Math.max(0, time - start); start = null }
     }
-  }
-  return Math.floor(total / 60000)
+    return { key, batidas: sorted.map(r => ({ id: r.id, tipo: r.tipo_batida, dataHora: r.data_hora_dispositivo })), minutos: Math.floor(total / 60000) }
+  })
+}
+export function workedMinutes(records: Registro[]) {
+  return dailyHours(records).reduce((total, day) => total + day.minutos, 0)
 }
 export function dailyStatus(records: Pick<Registro, 'status' | 'data_hora_dispositivo' | 'tipo_batida'>[]) {
   const today = new Date().toLocaleDateString('sv-SE')
