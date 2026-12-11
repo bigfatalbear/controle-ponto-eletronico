@@ -8,6 +8,36 @@ export const initialPasswordLink = typeof window !== 'undefined' && isPasswordLi
 export const configured = Boolean(url && key && !url.includes('SEU-PROJETO') && !key.includes('SUA_CHAVE'))
 export const supabase = createClient(configured ? url! : 'https://example.supabase.co', configured ? key! : 'configuration-missing')
 
+export interface LocalPermitido {
+  tipo_batida: Tipo
+  latitude: number
+  longitude: number
+  raio_metros: number
+  descricao: string
+}
+export const LOCAL_ENTRADA_PADRAO: LocalPermitido = {
+  tipo_batida: 'ENTRADA', latitude: -26.2332096, longitude: -52.6713791, raio_metros: 150,
+  descricao: 'Palmasnet - R. Tamóio, 76, Centro, Pato Branco - PR'
+}
+export function distanciaMetros(lat1: number, lon1: number, lat2: number, lon2: number) {
+  const toRad = (value: number) => value * Math.PI / 180
+  const dLat = toRad(lat2 - lat1)
+  const dLon = toRad(lon2 - lon1)
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2
+  return 2 * 6371000 * Math.asin(Math.min(1, Math.sqrt(a)))
+}
+export async function locaisPermitidos(): Promise<LocalPermitido[]> {
+  try {
+    const { data, error } = await supabase.from('locais_permitidos').select('tipo_batida, latitude, longitude, raio_metros, descricao').eq('ativo', true)
+    if (error || !data?.length) return [LOCAL_ENTRADA_PADRAO]
+    return (data as LocalPermitido[]).map(item => ({
+      ...item, latitude: Number(item.latitude), longitude: Number(item.longitude), raio_metros: Number(item.raio_metros)
+    }))
+  } catch {
+    return [LOCAL_ENTRADA_PADRAO]
+  }
+}
+
 export async function collectPages<T>(load: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
   const all: T[] = []
   for (let from = 0; ; from += 1000) {

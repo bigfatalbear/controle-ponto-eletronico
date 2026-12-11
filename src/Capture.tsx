@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Camera, X } from 'lucide-react'
-import { errorMessage, hashRegistro, supabase } from './lib'
+import { distanciaMetros, errorMessage, hashRegistro, LOCAL_ENTRADA_PADRAO, locaisPermitidos, supabase, type LocalPermitido } from './lib'
 import { enqueue, syncPending } from './offline'
 import { tipoLabel, tipos, type Pendente, type Registro, type Tipo } from './types'
 import { useDialog } from './useDialog'
@@ -15,15 +15,21 @@ export default function Capture({ userId, onClose, onSaved }: Props) {
   const dialog = useDialog(onClose)
   const [tipo, setTipo] = useState<Tipo>('ENTRADA')
   const [position, setPosition] = useState<GeolocationPosition | null>(null)
+  const [locals, setLocals] = useState<LocalPermitido[]>([LOCAL_ENTRADA_PADRAO])
   const [ready, setReady] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const video = useRef<HTMLVideoElement>(null)
   const stream = useRef<MediaStream | null>(null)
   const closed = useRef(false)
+  const localEntrada = tipo === 'ENTRADA' ? locals.find(item => item.tipo_batida === 'ENTRADA') : undefined
+  const distancia = position && localEntrada ? distanciaMetros(position.coords.latitude, position.coords.longitude, localEntrada.latitude, localEntrada.longitude) : null
+  const foraDoLocal = Boolean(localEntrada && (distancia === null || distancia > localEntrada.raio_metros))
   useEffect(() => {
     closed.current = false
-    return () => { closed.current = true; stream.current?.getTracks().forEach(track => track.stop()) }
+    let active = true
+    void locaisPermitidos().then(list => { if (active) setLocals(list) })
+    return () => { active = false; closed.current = true; stream.current?.getTracks().forEach(track => track.stop()) }
   }, [])
   async function start() {
     setBusy(true); setError('')
@@ -40,6 +46,10 @@ export default function Capture({ userId, onClose, onSaved }: Props) {
   }
   async function capture() {
     if (!video.current || !position || !video.current.videoWidth) { setError('Aguarde a câmera ficar pronta.'); return }
+    if (foraDoLocal && localEntrada) {
+      setError(`A entrada só pode ser registrada em ${localEntrada.descricao}. Você está a ${Math.round(distancia ?? 0)} m do local (limite: ${localEntrada.raio_metros} m).`)
+      return
+    }
     setBusy(true); setError('')
     try {
       const canvas = document.createElement('canvas')
@@ -85,12 +95,15 @@ export default function Capture({ userId, onClose, onSaved }: Props) {
     <div className="card mx-auto my-6 max-w-lg space-y-4">
       <div className="flex items-center justify-between"><h2 id="capture-title" className="text-xl font-bold">Registrar ponto</h2><button className="btn-secondary" onClick={onClose} aria-label="Fechar captura"><X size={18}/></button></div>
       <label>Tipo de batida<select value={tipo} onChange={e => setTipo(e.target.value as Tipo)}>{tipos.map(t => <option key={t} value={t}>{tipoLabel[t]}</option>)}</select></label>
+      {localEntrada && <p role="status" className={`text-sm ${foraDoLocal ? 'text-red-700' : 'text-emerald-700'}`}>{foraDoLocal
+        ? `Entrada permitida somente em ${localEntrada.descricao} (até ${localEntrada.raio_metros} m). ${distancia !== null ? `Você está a ${Math.round(distancia)} m.` : 'Aguardando localização.'}`
+        : `Dentro do local permitido: ${localEntrada.descricao} (${Math.round(distancia ?? 0)} m).`}</p>}
       <p className="text-sm text-slate-600">Sua localização e selfie serão usadas como evidências. Permita o acesso quando solicitado.</p>
       <video ref={video} className={`w-full rounded-xl bg-slate-900 ${ready ? '' : 'hidden'}`} playsInline muted aria-label="Prévia da câmera frontal"/>
       {position && <p className="text-sm">GPS obtido: precisão aproximada de {Math.round(position.coords.accuracy)} m.</p>}
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       {!ready ? <button className="btn w-full" onClick={() => void start()} disabled={busy}><Camera size={18}/> {busy ? 'Solicitando permissões...' : 'Ativar câmera e localização'}</button>
-        : <button className="btn w-full" onClick={() => void capture()} disabled={busy}><Camera size={18}/> {busy ? 'Salvando...' : 'Capturar e registrar'}</button>}
+        : <button className="btn w-full" onClick={() => void capture()} disabled={busy || foraDoLocal}><Camera size={18}/> {busy ? 'Salvando...' : 'Capturar e registrar'}</button>}
     </div>
   </div>
 }

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { csvCell, dailyHours, formatMinutes, hashRegistro, isPasswordLink, workedMinutes } from './lib'
+import { csvCell, dailyHours, distanciaMetros, formatMinutes, hashRegistro, isPasswordLink, LOCAL_ENTRADA_PADRAO, workedMinutes } from './lib'
 import type { Registro, Tipo } from './types'
 
 function record(id: string, type: Tipo, date: string, status: Registro['status'] = 'VALIDO'): Registro {
@@ -48,6 +48,12 @@ describe('integridade e relatórios', () => {
     expect(days[1].batidas.map(b => b.id)).toEqual(['1'])
     expect(days[1].minutos).toBe(0)
     expect(formatMinutes(days[0].minutos)).toBe('8h 0min')
+  })
+  it('mede a distância até o local de entrada permitido', () => {
+    const { latitude, longitude, raio_metros } = LOCAL_ENTRADA_PADRAO
+    expect(distanciaMetros(latitude, longitude, latitude, longitude)).toBe(0)
+    expect(distanciaMetros(latitude, longitude, latitude + 0.001, longitude)).toBeLessThan(raio_metros)
+    expect(distanciaMetros(latitude, longitude, latitude + 0.01, longitude)).toBeGreaterThan(raio_metros)
   })
   it('escapa fórmulas e aspas no CSV', () => {
     expect(csvCell('=2+2')).toBe(`"'=2+2"`)
