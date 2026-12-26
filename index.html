@@ -70,7 +70,7 @@ function renderFuncs(sel){
 function render(){
   var f=funcAtual(), ym=$('mes').value||hojeISO().slice(0,7);
   var ano=+ym.slice(0,4), mes=+ym.slice(5,7);
-  var r=Ponto.calcularMes((db.registros[f]||{}),{ano:ano,mes:mes,hoje:hojeISO(),sabadoTrabalha:$('sabado').checked,justificadas:(db.justificadas[f]||{})});
+  var r=f?Ponto.calcularMes((db.registros[f]||{}),{ano:ano,mes:mes,hoje:hojeISO(),sabadoTrabalha:$('sabado').checked,justificadas:(db.justificadas[f]||{})}):{totalFormatado:'0h00',diasTrabalhados:0,faltas:0,dias:[]};
   $('total').textContent=r.totalFormatado; $('trabalhados').textContent=r.diasTrabalhados; $('faltas').textContent=r.faltas;
   $('dias').innerHTML=r.dias.filter(function(d){return d.batidas.length||d.falta||d.justificada;}).map(function(d){
     var bat=d.batidas.map(function(h,i){return h+'<button class="del" data-del="'+d.data+'|'+i+'" title="apagar batida">×</button>';}).join(' · ')||'—';
