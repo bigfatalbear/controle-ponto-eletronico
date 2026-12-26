@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { csvCell, dailyHours, distanciaMetros, formatMinutes, hashRegistro, isPasswordLink, LOCAL_ENTRADA_PADRAO, workedMinutes } from './lib'
+import { csvCell, dailyHours, distanciaMetros, formatMinutes, hashRegistro, isPasswordLink, LOCAL_ENTRADA_PADRAO, workedMinutes, monthlySummary } from './lib'
 import type { Registro, Tipo } from './types'
 
 function record(id: string, type: Tipo, date: string, status: Registro['status'] = 'VALIDO'): Registro {
@@ -30,7 +30,7 @@ describe('integridade e relatórios', () => {
       record('6', 'SAIDA', '2026-01-03T17:00:00'),
       record('7', 'SAIDA', '2026-01-02T17:00:00', 'ALTERADO')
     ]
-    expect(workedMinutes(data)).toBe(420)
+    expect(workedMinutes(data)).toBe(360) // almoço fixo 11:30-13:30 desconta 30min de cada trecho
   })
   it('detalha as batidas e as horas de cada dia em ordem cronológica', () => {
     const data = [
@@ -44,10 +44,10 @@ describe('integridade e relatórios', () => {
     const days = dailyHours(data)
     expect(days.map(d => d.key)).toEqual(['2026-01-01', '2026-01-02'])
     expect(days[0].batidas.map(b => b.id)).toEqual(['2', '3', '4', '5'])
-    expect(days[0].minutos).toBe(480)
+    expect(days[0].minutos).toBe(420)
     expect(days[1].batidas.map(b => b.id)).toEqual(['1'])
     expect(days[1].minutos).toBe(0)
-    expect(formatMinutes(days[0].minutos)).toBe('8h 0min')
+    expect(formatMinutes(days[0].minutos)).toBe('7h 0min')
   })
   it('mede a distância até o local de entrada permitido', () => {
     const { latitude, longitude, raio_metros } = LOCAL_ENTRADA_PADRAO
@@ -63,5 +63,16 @@ describe('integridade e relatórios', () => {
     expect(isPasswordLink('#access_token=example&type=invite')).toBe(true)
     expect(isPasswordLink('#access_token=example&type=recovery')).toBe(true)
     expect(isPasswordLink('#access_token=example&type=signup')).toBe(false)
+  })
+})
+
+describe('resumo mensal Isaías', () => {
+  it('desconta almoço 11:30-13:30 sem batida de almoço e sem desconto dobrado', () => {
+    expect(workedMinutes([record('1','ENTRADA','2026-01-05T07:00:00'),record('2','SAIDA','2026-01-05T17:00:00')])).toBe(480)
+    expect(workedMinutes([record('1','ENTRADA','2026-01-05T07:00:00'),record('2','SAIDA_ALMOCO','2026-01-05T11:30:00'),record('3','VOLTA_ALMOCO','2026-01-05T13:30:00'),record('4','SAIDA','2026-01-05T17:00:00')])).toBe(480)
+  })
+  it('total geral e faltas em dias úteis até hoje', () => {
+    const r=monthlySummary([record('a','ENTRADA','2026-01-01T07:00:00'),record('b','SAIDA','2026-01-01T17:00:00'),record('c','ENTRADA','2026-01-02T07:00:00'),record('d','SAIDA','2026-01-02T17:00:00'),record('1','ENTRADA','2026-01-05T07:00:00'),record('2','SAIDA','2026-01-05T17:00:00')],'2026-01',new Date('2026-01-07T12:00:00'))
+    expect(r.totalMinutos).toBe(1440); expect(r.faltas).toBe(2); expect(r.datasFaltas).toEqual(['2026-01-06','2026-01-07'])
   })
 })

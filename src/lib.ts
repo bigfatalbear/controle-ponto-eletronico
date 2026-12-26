@@ -72,7 +72,10 @@ export interface DailyHours {
   key: string
   batidas: { id: string; tipo: Tipo; dataHora: string }[]
   minutos: number
+  descontoAlmocoMinutos: number
 }
+export const ALMOCO_INICIO = '11:30'
+export const ALMOCO_FIM = '13:30'
 export function dailyHours(records: Registro[]): DailyHours[] {
   const days = new Map<string, Registro[]>()
   for (const r of records.filter(r => r.status === 'VALIDO')) {
@@ -82,17 +85,42 @@ export function dailyHours(records: Registro[]): DailyHours[] {
   return [...days.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([key, list]) => {
     const sorted = [...list].sort((a, b) => Date.parse(a.data_hora_dispositivo) - Date.parse(b.data_hora_dispositivo))
     let total = 0
+    let desconto = 0
     let start: number | null = null
+    const almocoInicio = Date.parse(`${key}T${ALMOCO_INICIO}:00`)
+    const almocoFim = Date.parse(`${key}T${ALMOCO_FIM}:00`)
     for (const r of sorted) {
       const time = Date.parse(r.data_hora_dispositivo)
       if (r.tipo_batida === 'ENTRADA' || r.tipo_batida === 'VOLTA_ALMOCO') start = time
-      else if (start !== null) { total += Math.max(0, time - start); start = null }
+      else if (start !== null) {
+        const bruto = Math.max(0, time - start)
+        const sobreposicao = Math.max(0, Math.min(time, almocoFim) - Math.max(start, almocoInicio))
+        desconto += sobreposicao
+        total += Math.max(0, bruto - sobreposicao)
+        start = null
+      }
     }
-    return { key, batidas: sorted.map(r => ({ id: r.id, tipo: r.tipo_batida, dataHora: r.data_hora_dispositivo })), minutos: Math.floor(total / 60000) }
+    return { key, batidas: sorted.map(r => ({ id: r.id, tipo: r.tipo_batida, dataHora: r.data_hora_dispositivo })), minutos: Math.floor(total / 60000), descontoAlmocoMinutos: Math.floor(desconto / 60000) }
   })
 }
 export function workedMinutes(records: Registro[]) {
   return dailyHours(records).reduce((total, day) => total + day.minutos, 0)
+}
+export interface MonthlySummary { dias: DailyHours[]; totalMinutos: number; diasTrabalhados: number; faltas: number; datasFaltas: string[] }
+export function monthlySummary(records: Registro[], month: string, today = new Date()): MonthlySummary {
+  const dias = dailyHours(records)
+  const comBatida = new Set(dias.map(d => d.key))
+  const [year, value] = month.split('-').map(Number)
+  const ultimoDia = new Date(year, value, 0).getDate()
+  const hojeKey = today.toLocaleDateString('sv-SE')
+  const datasFaltas: string[] = []
+  for (let day = 1; day <= ultimoDia; day++) {
+    const date = new Date(year, value - 1, day)
+    const key = date.toLocaleDateString('sv-SE')
+    if (key > hojeKey) break
+    if (date.getDay() >= 1 && date.getDay() <= 5 && !comBatida.has(key)) datasFaltas.push(key)
+  }
+  return { dias, totalMinutos: dias.reduce((t, d) => t + d.minutos, 0), diasTrabalhados: dias.length, faltas: datasFaltas.length, datasFaltas }
 }
 export function dailyStatus(records: Pick<Registro, 'status' | 'data_hora_dispositivo' | 'tipo_batida'>[]) {
   const today = new Date().toLocaleDateString('sv-SE')
