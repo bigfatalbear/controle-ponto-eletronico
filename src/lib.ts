@@ -106,19 +106,37 @@ export function dailyHours(records: Registro[]): DailyHours[] {
 export function workedMinutes(records: Registro[]) {
   return dailyHours(records).reduce((total, day) => total + day.minutos, 0)
 }
+export function feriadosNacionais(year: number): Set<string> {
+  const key = (d: Date) => d.toLocaleDateString('sv-SE')
+  const fixos = ['01-01','04-21','05-01','09-07','10-12','11-02','11-15','11-20','12-25'].map(md => `${year}-${md}`)
+  // Computus (Meeus/Jones/Butcher) para a Páscoa
+  const a = year % 19, b = Math.floor(year / 100), c = year % 100
+  const d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25)
+  const g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30
+  const i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7
+  const m = Math.floor((a + 11 * h + 22 * l) / 451)
+  const mes = Math.floor((h + l - 7 * m + 114) / 31), dia = ((h + l - 7 * m + 114) % 31) + 1
+  const pascoa = new Date(year, mes - 1, dia)
+  const moveis = [-48, -47, -2, 60].map(offset => { const dt = new Date(pascoa); dt.setDate(dt.getDate() + offset); return key(dt) })
+  return new Set([...fixos, ...moveis])
+}
 export interface MonthlySummary { dias: DailyHours[]; totalMinutos: number; diasTrabalhados: number; faltas: number; datasFaltas: string[] }
-export function monthlySummary(records: Registro[], month: string, today = new Date()): MonthlySummary {
+export function monthlySummary(records: Registro[], month: string, today = new Date(), inicioFuncionario?: string | null): MonthlySummary {
   const dias = dailyHours(records)
   const comBatida = new Set(dias.map(d => d.key))
   const [year, value] = month.split('-').map(Number)
   const ultimoDia = new Date(year, value, 0).getDate()
   const hojeKey = today.toLocaleDateString('sv-SE')
+  const primeiraBatida = dias.length ? dias[0].key : null
+  const inicioKey = inicioFuncionario ? new Date(inicioFuncionario).toLocaleDateString('sv-SE') : primeiraBatida
+  const feriados = feriadosNacionais(year)
   const datasFaltas: string[] = []
-  for (let day = 1; day <= ultimoDia; day++) {
+  if (inicioKey) for (let day = 1; day <= ultimoDia; day++) {
     const date = new Date(year, value - 1, day)
     const key = date.toLocaleDateString('sv-SE')
     if (key > hojeKey) break
-    if (date.getDay() >= 1 && date.getDay() <= 5 && !comBatida.has(key)) datasFaltas.push(key)
+    if (key < inicioKey) continue
+    if (date.getDay() >= 1 && date.getDay() <= 5 && !feriados.has(key) && !comBatida.has(key)) datasFaltas.push(key)
   }
   return { dias, totalMinutos: dias.reduce((t, d) => t + d.minutos, 0), diasTrabalhados: dias.length, faltas: datasFaltas.length, datasFaltas }
 }

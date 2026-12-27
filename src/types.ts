@@ -13,8 +13,9 @@ export interface Perfil {
   role: 'admin' | 'funcionario'
   jornada_diaria_minutos: number
   ativo: boolean
+  criado_em?: string
 }
-export type SessionProfile = Pick<Perfil, 'id' | 'nome_completo' | 'role' | 'ativo' | 'jornada_diaria_minutos'>
+export type SessionProfile = Pick<Perfil, 'id' | 'nome_completo' | 'role' | 'ativo' | 'jornada_diaria_minutos' | 'criado_em'>
 export interface Registro {
   id: string
   nsr: number

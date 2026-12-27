@@ -75,4 +75,14 @@ describe('resumo mensal Isaías', () => {
     const r=monthlySummary([record('a','ENTRADA','2026-01-01T07:00:00'),record('b','SAIDA','2026-01-01T17:00:00'),record('c','ENTRADA','2026-01-02T07:00:00'),record('d','SAIDA','2026-01-02T17:00:00'),record('1','ENTRADA','2026-01-05T07:00:00'),record('2','SAIDA','2026-01-05T17:00:00')],'2026-01',new Date('2026-01-07T12:00:00'))
     expect(r.totalMinutos).toBe(1440); expect(r.faltas).toBe(2); expect(r.datasFaltas).toEqual(['2026-01-06','2026-01-07'])
   })
+  it('não conta falta antes do início do funcionário nem em feriado', () => {
+    const recs=[record('1','ENTRADA','2026-12-21T07:00:00'),record('2','SAIDA','2026-12-21T17:00:00')]
+    const r=monthlySummary(recs,'2026-12',new Date('2026-12-28T12:00:00'),'2026-12-21T08:00:00')
+    expect(r.datasFaltas).toEqual(['2026-12-22','2026-12-23','2026-12-24','2026-12-28'])
+  })
+  it('feriado móvel (Sexta-feira Santa) não é falta e dia útil normal é', () => {
+    const recs=[record('1','ENTRADA','2026-04-01T07:00:00'),record('2','SAIDA','2026-04-01T17:00:00')]
+    const r=monthlySummary(recs,'2026-04',new Date('2026-04-06T12:00:00'))
+    expect(r.datasFaltas).toEqual(['2026-04-02','2026-04-06'])
+  })
 })
